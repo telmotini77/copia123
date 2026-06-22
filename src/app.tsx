@@ -1,3 +1,4 @@
+import React from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth.store'
 
@@ -52,6 +53,7 @@ import { AdminUsers } from '@/pages/admin/admin.users'
 import { AdminApplications } from '@/pages/admin/admin.applications'
 import { AdminAudit } from '@/pages/admin/admin.audit'
 import { AdminApplicationDetail } from '@/pages/admin/admin.application.detail'
+import { ToastContainer } from '@/components/ui/ToastNotification'
 
 // Role redirection map
 const ROLE_REDIRECT: Record<string, string> = {
@@ -82,6 +84,7 @@ function RoleRedirect() {
 export default function App() {
   return (
     <BrowserRouter>
+      <ToastContainer />
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<LandingPage />} />
