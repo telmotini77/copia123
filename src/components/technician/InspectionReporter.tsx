@@ -17,6 +17,7 @@ export interface InspectionReporterProps {
     gpsLongitude?: string
     attachments: string[]
     signatureHash: string
+    files?: File[]
   }) => void
 }
 
@@ -34,6 +35,7 @@ export function InspectionReporter({ onSubmitReport }: InspectionReporterProps) 
   const [gpsLat, setGpsLat] = useState('')
   const [gpsLng, setGpsLng] = useState('')
   const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([])
+  const [photoFiles, setPhotoFiles] = useState<File[]>([])
   
   // Signature Modal state
   const [isSignModalOpen, setIsSignModalOpen] = useState(false)
@@ -53,6 +55,7 @@ export function InspectionReporter({ onSubmitReport }: InspectionReporterProps) 
     const files = Array.from(e.target.files ?? [])
     const names = files.map(f => f.name)
     setUploadedPhotos(prev => [...prev, ...names])
+    setPhotoFiles(prev => [...prev, ...files])
   }
 
   const handlePreSubmit = (e: React.FormEvent) => {
@@ -88,6 +91,7 @@ export function InspectionReporter({ onSubmitReport }: InspectionReporterProps) 
         gpsLongitude: gpsLng || undefined,
         attachments: uploadedPhotos,
         signatureHash,
+        files: photoFiles,
       })
     }, 1500)
   }
@@ -255,7 +259,10 @@ export function InspectionReporter({ onSubmitReport }: InspectionReporterProps) 
                   <div className="truncate flex-1">{name}</div>
                   <button
                     type="button"
-                    onClick={() => setUploadedPhotos(prev => prev.filter((_, idx) => idx !== i))}
+                    onClick={() => {
+                      setUploadedPhotos(prev => prev.filter((_, idx) => idx !== i))
+                      setPhotoFiles(prev => prev.filter((_, idx) => idx !== i))
+                    }}
                     className="text-red-500 hover:text-red-655 font-bold"
                   >
                     ×

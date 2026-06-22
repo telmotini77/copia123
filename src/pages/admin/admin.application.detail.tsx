@@ -5,9 +5,10 @@ import {
   CheckCircle2, Clock, XCircle,
   AlertCircle, Eye,
 } from 'lucide-react'
-import { applications_api } from '@/lib/api.calls'
+import { applications_api, audit_api } from '@/lib/api.calls'
 import { getStatusBadgeClass, getStatusLabel, formatDateTime, cn } from '@/lib/utils'
 import api from '@/lib/api'
+import { BlockchainAuditTrail } from '@/components/common/BlockchainAuditTrail'
 
 interface Attachment {
   id: string
@@ -53,9 +54,10 @@ const TIMELINE = [
 export function AdminApplicationDetail() {
   const { id } = useParams<{ id: string }>()
   const [application, set_application] = useState<ApplicationDetail | null>(null)
+  const [auditEvents, setAuditEvents] = useState<any[]>([])
   const [is_loading, set_is_loading] = useState(true)
   const [error, set_error] = useState<string | null>(null)
-
+  
   const mapApplicationObj = (s: any): ApplicationDetail | null => {
     if (!s) return null
     return {
@@ -97,6 +99,23 @@ export function AdminApplicationDetail() {
       const { data } = await applications_api.getById(id)
       const mapped = mapApplicationObj(data)
       set_application(mapped)
+
+      // Fetch audit logs and filter for this application ID
+      const { data: auditData } = await audit_api.list({ limit: 100 })
+      const mappedEvents = (auditData.data || [])
+        .filter((l: any) => l.entidadId === id)
+        .map((l: any, idx: number) => ({
+          id: l.id,
+          action: l.accion,
+          performerName: l.userName || 'Sistema',
+          role: l.entidad || 'AUDIT',
+          timestamp: l.timestamp,
+          blockIndex: idx + 1,
+          blockHash: l.hash || 'GENESIS_HASH',
+          previousHash: l.hashAnterior || '0',
+          metadata: l.detalle ? (typeof l.detalle === 'string' ? JSON.parse(l.detalle) : l.detalle) : undefined
+        }))
+      setAuditEvents(mappedEvents)
     } catch (e: any) {
       set_error(e.response?.data?.message || 'Error al cargar la solicitud')
     } finally {
@@ -287,6 +306,11 @@ export function AdminApplicationDetail() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Blockchain Audit Trail */}
+      <div className="glass-card p-6">
+        <BlockchainAuditTrail historyEvents={auditEvents} />
       </div>
 
     </div>

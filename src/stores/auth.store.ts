@@ -2,31 +2,22 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import api from '@/lib/api'
 
-export type Role = 'SUPERADMIN' | 'CITIZEN' | 'TECHNICIAN' | 'SECRETARY' | 'FINANCE' | 'GUEST' | 'ARCHITECT'
+export type Role = 'SUPERADMIN' | 'TECHNICIAN' | 'SECRETARY' | 'ARCHITECT'
 
 export const ROLE_MAP_TO_FE: Record<string, Role> = {
   SUPERADMIN: 'SUPERADMIN',
-  CIUDADANO: 'CITIZEN',
   TECNICO: 'TECHNICIAN',
   SECRETARIA: 'SECRETARY',
-  FINANCIERO: 'FINANCE',
-  INVITADO: 'GUEST',
   ARQUITECTO: 'ARCHITECT',
-  CITIZEN: 'CITIZEN',
   TECHNICIAN: 'TECHNICIAN',
   SECRETARY: 'SECRETARY',
-  FINANCE: 'FINANCE',
-  GUEST: 'GUEST',
   ARCHITECT: 'ARCHITECT',
 }
 
 export const ROLE_MAP_TO_BE: Record<Role, string> = {
   SUPERADMIN: 'SUPERADMIN',
-  CITIZEN: 'CIUDADANO',
   TECHNICIAN: 'TECNICO',
   SECRETARY: 'SECRETARIA',
-  FINANCE: 'FINANCIERO',
-  GUEST: 'INVITADO',
   ARCHITECT: 'ARQUITECTO',
 }
 

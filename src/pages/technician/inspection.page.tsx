@@ -9,6 +9,7 @@ import {
 import { applications_api } from '@/lib/api.calls'
 import { getStatusBadgeClass, getStatusLabel, formatDateTime, cn } from '@/lib/utils'
 import api from '@/lib/api'
+import { InspectionReporter } from '@/components/technician/InspectionReporter'
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Photo Lightbox Viewer
@@ -291,6 +292,54 @@ export function InspectionPage() {
       set_is_resolving(false)
     }
   }
+  
+  const handleReporterSubmit = async (reportData: {
+    status: 'APPROVED' | 'REJECTED'
+    dimensionsVerified: number
+    frontSetback: boolean
+    backSetback: boolean
+    leftSetback: boolean
+    rightSetback: boolean
+    observations: string
+    gpsLatitude?: string
+    gpsLongitude?: string
+    attachments: string[]
+    signatureHash: string
+    files?: File[]
+  }) => {
+    if (!id) return
+    set_is_uploading_report(true)
+    set_error(null)
+    try {
+      // 1. Upload photos first
+      await applications_api.uploadReport(id, reportData.observations, reportData.files || [])
+      
+      // 2. Resolve application with the full technical report metrics
+      await applications_api.resolve(id, {
+        resolucion: reportData.status === 'APPROVED' ? 'APROBADO' : 'NEGADO',
+        observaciones: reportData.observations,
+        motivoRechazo: reportData.status === 'REJECTED' ? reportData.observations : undefined,
+        datosInspeccion: {
+          areaVerificada: reportData.dimensionsVerified,
+          retiroFrontal: reportData.frontSetback,
+          retiroPosterior: reportData.backSetback,
+          retiroLateralIzquierdo: reportData.leftSetback,
+          retiroLateralDerecho: reportData.rightSetback,
+          gpsLatitud: reportData.gpsLatitude,
+          gpsLongitud: reportData.gpsLongitude,
+          firmaHash: reportData.signatureHash
+        }
+      })
+
+      set_report_submitted(true)
+      await loadApplication()
+      navigate('/technician/inbox')
+    } catch (e: any) {
+      set_error(e.response?.data?.message || 'Error al enviar el reporte técnico de la inspección.')
+    } finally {
+      set_is_uploading_report(false)
+    }
+  }
 
   if (is_loading) {
     return (
@@ -397,263 +446,91 @@ export function InspectionPage() {
         )}
       </div>
 
-      {/* ── Citizen Documents ── */}
-      <div className="glass-card p-5">
-        <h2 className="font-heading font-semibold text-blue-955 mb-4 flex items-center gap-2 text-sm">
-          <FileText size={15} className="text-primary-600" />
-          Documentos del Ciudadano ({application.citizen_documents.length})
-        </h2>
-        {application.citizen_documents.length === 0 ? (
-          <p style={{ color: '#64748b', fontSize: '0.875rem' }}>Sin documentos adjuntos.</p>
-        ) : (
-          <div className="space-y-2">
-            {application.citizen_documents.map((a: Attachment) => <AttachmentRow key={a.id} attachment={a} />)}
-          </div>
-        )}
-      </div>
 
-      {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-          TECHNICAL INSPECTION REPORT
+             {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+          TECHNICAL INSPECTION REPORT & RESOLUTION
       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      <div className="glass-card p-5" style={{ borderColor: 'rgba(27,127,191,0.2)' }}>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-heading font-semibold text-blue-955 flex items-center gap-2 text-sm">
-            <Camera size={15} style={{ color: '#1B7FBF' }} />
-            Reporte de Inspección Técnica
-          </h2>
-          {report_submitted && (
+      {can_upload_report && !report_submitted ? (
+        <div className="space-y-4 text-left">
+          <div className="pl-1">
+            <h2 className="font-heading font-black text-slate-800 text-lg tracking-wide">Ficha de Inspección y Resolución</h2>
+            <p className="text-slate-500 text-xs mt-1">Completa la ficha técnica, simula la captura GPS, verifica retiros y aplica tu firma criptográfica municipal.</p>
+          </div>
+          <InspectionReporter onSubmitReport={handleReporterSubmit} />
+        </div>
+      ) : (
+        <div className="glass-card p-5 text-left animate-fade-in" style={{ borderColor: 'rgba(27,127,191,0.2)' }}>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-heading font-semibold text-blue-955 flex items-center gap-2 text-sm">
+              <Camera size={15} style={{ color: '#1B7FBF' }} />
+              Reporte de Inspección Técnica
+            </h2>
             <span className="badge" style={{ background: 'rgba(46,139,87,0.12)', border: '1px solid rgba(46,139,87,0.3)', color: '#2E8B57' }}>
               <CheckCircle2 size={11} /> Registrado
             </span>
-          )}
-        </div>
-
-        {/* Existing photos */}
-        {application.existing_photos.length > 0 && (
-          <div className="mb-5">
-            <p style={{ color: 'rgba(100,140,180,0.7)', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
-              Fotos del sitio ({application.existing_photos.length})
-            </p>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {application.existing_photos.map((foto: any) => {
-                const url = `${api_base}/files/${encodeURIComponent(foto.key)}`
-                const handleDownloadFoto = async () => {
-                  try {
-                    const response = await api.get(url, { responseType: 'blob' })
-                    const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: response.headers['content-type'] as string }))
-                    const link = document.createElement('a')
-                    link.href = blobUrl
-                    link.download = foto.name
-                    document.body.appendChild(link)
-                    link.click()
-                    document.body.removeChild(link)
-                  } catch (e) { console.error(e) }
-                }
-                const handleViewFoto = async () => {
-                  try {
-                    const response = await api.get(url, { responseType: 'blob' })
-                    const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: response.headers['content-type'] as string }))
-                    set_lightbox_src(blobUrl)
-                  } catch (e) { console.error(e) }
-                }
-                
-                return (
-                  <div key={foto.id} className="relative group aspect-square rounded-xl overflow-hidden cursor-pointer border border-sky-100 bg-sky-50/20"
-                    onClick={handleViewFoto}>
-                    <img src={url} alt={foto.name} className="w-full h-full object-cover opacity-60 hover:opacity-100 transition-opacity" />
-                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
-                      <ZoomIn size={20} className="text-white" />
-                    </div>
-                    <button onClick={e => { e.stopPropagation(); handleDownloadFoto(); }}
-                      className="absolute top-1 right-1 p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity bg-black/60">
-                      <Download size={12} className="text-white" />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
           </div>
-        )}
 
-        {/* Saved report comments */}
-        {application.report_comments && (
-          <div className="mb-4 p-4 rounded-xl border border-sky-100 bg-sky-50/30">
-            <p style={{ color: 'rgba(100,140,180,0.7)', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', marginBottom: 6 }}>
-              📋 Observaciones registradas
-            </p>
-            <p className="text-blue-955 text-sm" style={{ lineHeight: 1.6 }}>{application.report_comments}</p>
-            {application.report_date && (
-              <p style={{ color: 'rgba(100,140,180,0.5)', fontSize: '0.7rem', marginTop: 8 }}>
-                Registrado: {formatDateTime(application.report_date)}
+          {/* Existing photos */}
+          {application.existing_photos.length > 0 && (
+            <div className="mb-5">
+              <p style={{ color: 'rgba(100,140,180,0.7)', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
+                Fotos del sitio ({application.existing_photos.length})
               </p>
-            )}
-          </div>
-        )}
-
-        {/* Upload/update report form */}
-        {can_upload_report && (
-          <div className="space-y-4">
-            <div>
-              <label className="input-label flex items-center gap-2">
-                <MessageSquare size={12} />
-                Observaciones de la inspección *
-              </label>
-              <textarea
-                value={report_comments}
-                onChange={(e) => set_report_comments(e.target.value)}
-                className="input-field resize-none"
-                rows={4}
-                placeholder="Describe los hallazgos en el sitio, condiciones del predio, cumplimiento de normativa, etc."
-              />
-            </div>
-
-            {/* Photos selection */}
-            <div>
-              <label className="input-label flex items-center gap-2">
-                <Camera size={12} />
-                Fotos del sitio ({selected_photos.length}/20)
-              </label>
-              <input
-                ref={file_ref}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                onChange={onPhotosChange}
-                className="hidden"
-              />
-
-              {/* New photos previews */}
-              {previews.length > 0 && (
-                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 mb-3">
-                  {previews.map((p, i) => (
-                    <div key={i} className="relative aspect-square rounded-xl overflow-hidden group border border-sky-100">
-                      <img src={p} alt="" className="w-full h-full object-cover" />
-                      <button
-                        onClick={() => deletePhoto(i)}
-                        className="absolute top-1 right-1 p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity bg-red-600"
-                      >
-                        <Trash2 size={11} className="text-white" />
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {application.existing_photos.map((foto: any) => {
+                  const url = `${api_base}/files/${encodeURIComponent(foto.key)}`
+                  const handleDownloadFoto = async () => {
+                    try {
+                      const response = await api.get(url, { responseType: 'blob' })
+                      const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: response.headers['content-type'] as string }))
+                      const link = document.createElement('a')
+                      link.href = blobUrl
+                      link.download = foto.name
+                      document.body.appendChild(link)
+                      link.click()
+                      document.body.removeChild(link)
+                    } catch (e) { console.error(e) }
+                  }
+                  const handleViewFoto = async () => {
+                    try {
+                      const response = await api.get(url, { responseType: 'blob' })
+                      const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: response.headers['content-type'] as string }))
+                      set_lightbox_src(blobUrl)
+                    } catch (e) { console.error(e) }
+                  }
+                  
+                  return (
+                    <div key={foto.id} className="relative group aspect-square rounded-xl overflow-hidden cursor-pointer border border-sky-100 bg-sky-50/20"
+                      onClick={handleViewFoto}>
+                      <img src={url} alt={foto.name} className="w-full h-full object-cover opacity-60 hover:opacity-100 transition-opacity" />
+                      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
+                        <ZoomIn size={20} className="text-white" />
+                      </div>
+                      <button onClick={e => { e.stopPropagation(); handleDownloadFoto(); }}
+                        className="absolute top-1 right-1 p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity bg-black/60">
+                        <Download size={12} className="text-white" />
                       </button>
                     </div>
-                  ))}
-                  {selected_photos.length < 20 && (
-                    <button
-                      onClick={() => file_ref.current?.click()}
-                      className="aspect-square rounded-xl flex flex-col items-center justify-center gap-1 transition-all border-2 border-dashed border-sky-200 text-sky-400 hover:border-sky-400 hover:bg-sky-50/50"
-                    >
-                      <Upload size={16} />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Initial Drop Zone */}
-              {previews.length === 0 && (
-                <button
-                  onClick={() => file_ref.current?.click()}
-                  className="w-full py-8 rounded-xl flex flex-col items-center gap-3 transition-all border-2 border-dashed border-sky-200 text-sky-400 hover:border-sky-400 hover:bg-sky-50/50"
-                >
-                  <Image size={28} />
-                  <div className="text-center">
-                    <p className="font-medium text-sm text-sky-600">Subir fotos del sitio</p>
-                    <p style={{ fontSize: '0.75rem', marginTop: 2 }}>JPEG, PNG, WebP • Máx. 10MB por foto</p>
-                  </div>
-                </button>
-              )}
-            </div>
-
-            {/* Save Report button */}
-            <button
-              onClick={handleUploadReport}
-              disabled={is_uploading_report || !report_comments.trim()}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed text-white bg-sky-600 hover:bg-sky-500"
-            >
-              {is_uploading_report
-                ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                : <><Upload size={18} /> {report_submitted ? 'Actualizar reporte' : 'Guardar reporte de inspección'}</>}
-            </button>
-
-            {!report_submitted && (
-              <p style={{ color: '#64748b', fontSize: '0.75rem', textAlign: 'center' }}>
-                💡 Al guardar, la solicitud avanza automáticamente a estado <strong className="text-sky-600">En Inspección</strong>
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* ── RESOLUTION FORM ── */}
-      {can_resolve && (
-        <div className="glass-card p-5 space-y-4" style={{ borderColor: 'rgba(37,99,235,0.15)' }}>
-          <div className="flex items-center justify-between">
-            <h2 className="font-heading font-semibold text-blue-955 text-sm">Resolución Final</h2>
-            {!report_submitted && (
-              <span className="badge border border-amber-200 bg-amber-50 text-amber-600 text-[10px]">
-                ⚠ Guarda el reporte primero
-              </span>
-            )}
-          </div>
-
-          <div>
-            <label className="input-label">Conclusiones técnicas *</label>
-            <textarea
-              value={observations}
-              onChange={e => set_observations(e.target.value)}
-              className="input-field resize-none"
-              rows={3}
-              placeholder="Conclusión técnica final basada en la inspección realizada..."
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={() => set_resolution('APROBADO')}
-              className={cn('flex items-center gap-2 p-3 rounded-xl border transition-all font-medium text-sm',
-                resolution === 'APROBADO'
-                  ? 'border-green-600 bg-green-50 text-green-700'
-                  : 'border-slate-100 text-slate-600 hover:bg-slate-50'
-              )}
-            >
-              <CheckCircle2 size={18} /> Aprobar solicitud
-            </button>
-            <button
-              onClick={() => set_resolution('NEGADO')}
-              className={cn('flex items-center gap-2 p-3 rounded-xl border transition-all font-medium text-sm',
-                resolution === 'NEGADO'
-                  ? 'border-red-600 bg-red-50 text-red-750'
-                  : 'border-slate-100 text-slate-600 hover:bg-slate-50'
-              )}
-            >
-              <XCircle size={18} /> Negar solicitud
-            </button>
-          </div>
-
-          {resolution === 'NEGADO' && (
-            <div>
-              <label className="input-label">Motivo de rechazo *</label>
-              <textarea
-                value={rejection_reason}
-                onChange={e => set_rejection_reason(e.target.value)}
-                className="input-field resize-none"
-                rows={2}
-                placeholder="Especifica el incumplimiento o motivo de negativa..."
-              />
+                  )
+                })}
+              </div>
             </div>
           )}
 
-          <button
-            onClick={handleResolve}
-            disabled={is_resolving || !resolution || !observations.trim() || !report_submitted}
-            className={cn("w-full flex items-center justify-center gap-2 py-3 rounded-xl font-bold transition-all text-white disabled:opacity-50 disabled:cursor-not-allowed",
-              resolution === 'APROBADO' ? 'bg-green-600 hover:bg-green-500' : 'bg-red-600 hover:bg-red-500'
-            )}
-          >
-            {is_resolving
-              ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              : <>
-                  Confirmar y {resolution === 'APROBADO' ? 'Aprobar' : resolution === 'NEGADO' ? 'Negar' : 'Resolver'} solicitud
-                </>}
-          </button>
+          {/* Saved report comments */}
+          {application.report_comments && (
+            <div className="p-4 rounded-xl border border-sky-100 bg-sky-50/30">
+              <p style={{ color: 'rgba(100,140,180,0.7)', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', marginBottom: 6 }}>
+                📋 Observaciones registradas
+              </p>
+              <p className="text-blue-955 text-sm" style={{ lineHeight: 1.6 }}>{application.report_comments}</p>
+              {application.report_date && (
+                <p style={{ color: 'rgba(100,140,180,0.5)', fontSize: '0.7rem', marginTop: 8 }}>
+                  Registrado: {formatDateTime(application.report_date)}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 
